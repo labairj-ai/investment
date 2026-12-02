@@ -1,5 +1,5 @@
 FROM ubuntu:24.04
-ARG SYSTEMD_VERSION=255.4-1ubuntu8.18
+ARG SYSTEMD_VERSION=255.4-1ubuntu8.19
 ENV DEBIAN_FRONTEND=noninteractive container=docker
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod 755 /usr/sbin/policy-rc.d \
  && apt-get update \

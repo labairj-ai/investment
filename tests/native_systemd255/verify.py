@@ -39,5 +39,5 @@ def validate(rows):
 if __name__=='__main__':
  rows=[json.loads(s) for s in Path(sys.argv[1]).read_text().splitlines()]
  result=validate(rows);result['systemd_package']=Path(sys.argv[2]).read_text().strip()
- assert result['systemd_package']=='255.4-1ubuntu8.18'
+ assert result['systemd_package']=='255.4-1ubuntu8.19'
  print(json.dumps(result,indent=2))
