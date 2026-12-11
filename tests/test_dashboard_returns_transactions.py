@@ -39,3 +39,41 @@ def test_timeframe_returns_compound_growth_factors():
     data = json.loads(result.stdout)
     assert data['portCum'] == [0, 10]
     assert data['spyCum'] == [0, 10]
+
+
+def test_spy_cumulative_returns_include_latest_portfolio_day(tmp_path, monkeypatch, mem_db):
+    import pandas as pd
+    import yfinance
+    import generate_dashboard as dashboard
+
+    holdings_csv = tmp_path / 'holdings.csv'
+    holdings_csv.write_text('ticker,shares,layer\n')
+    monkeypatch.setattr(dashboard, 'DB_PATH', mem_db)
+    monkeypatch.setattr(dashboard, 'HOLDINGS_CSV', holdings_csv)
+    monkeypatch.setattr(dashboard, 'load_csv_holdings', lambda: {})
+    monkeypatch.setattr(dashboard, 'rebuild_today_holdings', lambda *args: ([], [], 10000.0))
+
+    dates = ['2026-02-11', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
+    closes = pd.DataFrame(
+        {'Close': [100.0, 104.0, 105.0, float('nan'), 106.0]},
+        index=pd.to_datetime(dates),
+    )
+
+    class SpyTicker:
+        def __init__(self, ticker):
+            assert ticker == 'SPY'
+
+        def history(self, *, start, end, auto_adjust):
+            assert auto_adjust is False
+            return closes[(closes.index >= start) & (closes.index < end)]
+
+    monkeypatch.setattr(yfinance, 'Ticker', SpyTicker)
+    portfolio = [
+        dict(day=day, total_value=10000.0, total_change_dollars=0.0,
+             total_change_pct=0.0, spy_change_pct=0.0)
+        for day in dates
+    ]
+
+    page = dashboard.build_dashboard(portfolio, [], [])
+
+    assert '"spyCum": [0.0, 4.0, 5.0, 5.0, 6.0]' in page

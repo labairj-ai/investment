@@ -1536,12 +1536,13 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
     if _spy_start_day:
         try:
             import yfinance as _yf
-            _spy_end = str(_dt_mod.date.fromisoformat(_spy_start_day)
-                           + _dt_mod.timedelta(days=300))
+            # History's end date is exclusive, so request one day past the last row.
+            _spy_end = (_dt_mod.date.fromisoformat(portfolio[-1]["day"])
+                        + _dt_mod.timedelta(days=1)).isoformat()
             _spy_hist = _yf.Ticker("SPY").history(
                 start=_spy_start_day, end=_spy_end, auto_adjust=False
             )
-            for _ts, _px in _spy_hist["Close"].items():
+            for _ts, _px in _spy_hist["Close"].dropna().items():
                 _spy_prices[str(_ts.date())] = float(_px)
         except Exception:
             pass
