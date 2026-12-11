@@ -1527,33 +1527,44 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
         _within = (_curr / _sub_start) if _sub_start else 1.0
         _twr_cum_by_day[portfolio[_i]["day"]] = round((_twr_factor * _within - 1) * 100, 4)
 
-    # Step 2: SPY cumulative — fetch actual unadjusted closing prices so the
+    # Step 2: Subsample to trading days for display.
+    _chart_rows = [
+        r for r in portfolio
+        if not _is_market_holiday(_dt_mod.date.fromisoformat(r["day"]))
+    ]
+
+    # Step 3: SPY cumulative — fetch actual unadjusted closing prices so the
     # result is cross-checkable against any financial source and immune to
     # newsletter gaps (which would lose daily changes during outages).
     # Formula: (spy_close[date] / spy_close[start_date] - 1) × 100.
     _spy_start_day = portfolio[0]["day"] if portfolio else None
     _spy_prices: dict[str, float] = {}
-    if _spy_start_day:
+    if _chart_rows:
         try:
             import yfinance as _yf
-            # History's end date is exclusive, so request one day past the last row.
-            _spy_end = (_dt_mod.date.fromisoformat(portfolio[-1]["day"])
+            _spy_last_day = _chart_rows[-1]["day"]
+            # History's end date is exclusive.
+            _spy_end = (_dt_mod.date.fromisoformat(_spy_last_day)
                         + _dt_mod.timedelta(days=1)).isoformat()
-            _spy_hist = _yf.Ticker("SPY").history(
+            _spy_ticker = _yf.Ticker("SPY")
+            _spy_hist = _spy_ticker.history(
                 start=_spy_start_day, end=_spy_end, auto_adjust=False
             )
             for _ts, _px in _spy_hist["Close"].dropna().items():
                 _spy_prices[str(_ts.date())] = float(_px)
+            if _spy_last_day not in _spy_prices and _spy_last_day != _spy_start_day:
+                # Yahoo can omit the latest close from a long history request.
+                _spy_latest = _spy_ticker.history(
+                    start=_spy_last_day, end=_spy_end, auto_adjust=False
+                )
+                for _ts, _px in _spy_latest["Close"].dropna().items():
+                    if _ts.date().isoformat() == _spy_last_day:
+                        _spy_prices[_spy_last_day] = float(_px)
         except Exception:
             pass
 
     _spy_start_px = _spy_prices.get(_spy_start_day, 0.0)
 
-    # Step 3: Subsample to trading days for display.
-    _chart_rows = [
-        r for r in portfolio
-        if not _is_market_holiday(_dt_mod.date.fromisoformat(r["day"]))
-    ]
     port_dates   = [r["day"]              for r in _chart_rows]
     port_values  = [r["total_value"]      for r in _chart_rows]
     _net_history = {r['day']:r for r in value_history}
