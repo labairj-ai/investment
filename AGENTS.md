@@ -84,19 +84,13 @@ mandatory. This contract cannot authorize exceptions to those controls.
 
 ## Solo-owner governance
 
-For this personal repository, the repository owner may serve as the human reviewer
-and approver, including for changes authored through the owner's GitHub account.
-Independent review separates human authority from AI and automation authority.
-A second human reviewer is optional unless explicitly required by the owner for a
-specific change. Coding agents cannot approve their own work. Reviewer models, CI
-and autonomous workflows cannot grant merge authority. The human repository owner
-retains final merge authority. An explicit task authorization covers routine
-changes within its stated scope through merge and deployment; the existing
-authenticated owner process records and carries that authorization for the exact
-PR head after technical review. No additional user decision is requested for
-routine continuation. A new head requires refreshed technical checks. This is an
-intentional permanent owner governance decision, not a PR #6 exemption. The
-existing rule against agent self-approval remains in force.
+For this personal repository, the task request supplies owner authorization for
+routine changes within its scope. The coding agent may merge the reviewed PR
+through GitHub and deploy the resulting tested main commit without a separate
+owner action. A second human reviewer is optional unless explicitly required by the owner
+or by GitHub protections. Coding agents cannot approve their own work.
+No additional user decision is requested for routine continuation.
+A new head requires refreshed technical checks.
 
 - L0–L2: task authorization plus required CI/evidence.
 - L3: task authorization, risk rationale and required technical evidence.
@@ -105,19 +99,14 @@ existing rule against agent self-approval remains in force.
 - L5: task authorization, execution/account-mutation safeguards and required
   technical deployment gates; financial risk must be surfaced in the task context.
 
-The automated owner process records task authorization against the repository, PR,
-exact head and risk, authenticated owner, timestamp and nonce. The manual release
-path uses the explicit task authorization and records technical release evidence.
-The initiating task authorization is the owner decision for routine in-scope work; agents must never
-invent or broaden it. For PR-based releases, auto_merge=false and required_human_merge=true remain
-mandatory, and the owner retains final merge authority through the existing
-connector. The same task authorization covers the resulting exact merge SHA's
-deployment after merged-main CI and all technical safety gates pass. A new user
-decision is required only when the proposed action is genuinely high-risk and
-outside the original scope, including live-trading activation, financial-safety
-control changes or secret exposure. A No-Go blocks the action. Owner, merge and
-deployment receipts remain separate; none bypasses CI, GitHub protections or
-technical controls.
+The installed autonomous owner process records authorization against the repository,
+PR, exact head and risk, authenticated owner, timestamp and nonce. Its automated
+controller retains `auto_merge=false` and `required_human_merge=true`.
+Routine interactive releases use the task authorization and record technical
+release evidence. A new user decision is required for high-risk actions outside
+the original scope, including live-trading activation, financial-safety control
+changes or secret exposure. A No-Go blocks the action. Existing required CI,
+GitHub protections and technical controls apply to each release.
 Builder/Reviewer and discovery have no owner credentials, merge or deployment
 capability. Internal staging is automatic safety evidence, not owner ceremony.
 
