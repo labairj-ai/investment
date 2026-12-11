@@ -41,7 +41,10 @@ def test_timeframe_returns_compound_growth_factors():
     assert data['spyCum'] == [0, 10]
 
 
-def test_spy_cumulative_returns_include_latest_portfolio_day(tmp_path, monkeypatch, mem_db):
+@pytest.mark.parametrize('latest_close_in_full_history', [True, False])
+def test_spy_cumulative_returns_include_latest_portfolio_day(
+    tmp_path, monkeypatch, mem_db, latest_close_in_full_history
+):
     import pandas as pd
     import yfinance
     import generate_dashboard as dashboard
@@ -65,7 +68,10 @@ def test_spy_cumulative_returns_include_latest_portfolio_day(tmp_path, monkeypat
 
         def history(self, *, start, end, auto_adjust):
             assert auto_adjust is False
-            return closes[(closes.index >= start) & (closes.index < end)]
+            history = closes[(closes.index >= start) & (closes.index < end)].copy()
+            if not latest_close_in_full_history and start == dates[0] and dates[-1] in history.index:
+                history.loc[dates[-1], 'Close'] = float('nan')
+            return history
 
     monkeypatch.setattr(yfinance, 'Ticker', SpyTicker)
     portfolio = [
