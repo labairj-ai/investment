@@ -1542,7 +1542,7 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
             _spy_hist = _yf.Ticker("SPY").history(
                 start=_spy_start_day, end=_spy_end, auto_adjust=False
             )
-            for _ts, _px in _spy_hist["Close"].items():
+            for _ts, _px in _spy_hist["Close"].dropna().items():
                 _spy_prices[str(_ts.date())] = float(_px)
         except Exception:
             pass

@@ -53,8 +53,11 @@ def test_spy_cumulative_returns_include_latest_portfolio_day(tmp_path, monkeypat
     monkeypatch.setattr(dashboard, 'load_csv_holdings', lambda: {})
     monkeypatch.setattr(dashboard, 'rebuild_today_holdings', lambda *args: ([], [], 10000.0))
 
-    dates = ['2026-02-11', '2026-12-07', '2026-12-08', '2026-12-10']
-    closes = pd.DataFrame({'Close': [100.0, 104.0, 105.0, 106.0]}, index=pd.to_datetime(dates))
+    dates = ['2026-02-11', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']
+    closes = pd.DataFrame(
+        {'Close': [100.0, 104.0, 105.0, float('nan'), 106.0]},
+        index=pd.to_datetime(dates),
+    )
 
     class SpyTicker:
         def __init__(self, ticker):
@@ -73,4 +76,4 @@ def test_spy_cumulative_returns_include_latest_portfolio_day(tmp_path, monkeypat
 
     page = dashboard.build_dashboard(portfolio, [], [])
 
-    assert '"spyCum": [0.0, 4.0, 5.0, 6.0]' in page
+    assert '"spyCum": [0.0, 4.0, 5.0, 5.0, 6.0]' in page
