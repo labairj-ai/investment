@@ -50,7 +50,8 @@ REQUIRED = {
         'A second human reviewer is optional unless explicitly required by the owner',
         'Coding agents cannot approve their own work.',
         'No additional user decision is requested for routine continuation.',
-        'auto_merge=false and required_human_merge=true remain mandatory',
+        'The coding agent may merge the reviewed PR through GitHub and deploy the resulting tested main commit without a separate owner action.',
+        'Its automated controller retains `auto_merge=false` and `required_human_merge=true`.',
         'A new head requires refreshed technical checks.',
     ),
     'Investment-sensitive changes': (

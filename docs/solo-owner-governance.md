@@ -2,7 +2,7 @@
 
 An explicit owner task authorizes routine implementation, testing, merge, and
 deployment within its scope. Carry that authorization through the release. The
-owner does not need to repeat it after CI, after merge, or before deployment.
+coding agent can carry out the merge and deployment without an owner handoff.
 
 ## Routine release
 
