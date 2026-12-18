@@ -25,6 +25,7 @@ def _names(module, names):
 
 
 MODEL_BEHAVIOR_FUNCTIONS = (
+    *_names('covered_call_tax', 'qualification adjusted_threshold'),
     *_names('covered_call_v3', 'bounded drift_model touch_probability path_oracle path_metrics eligibility surface regime_model overwrite execution tax_metrics utility divergence prepare'),
     *_names('covered_call_surface', 'valid_points interpolate_delta candidate_metrics surface_v2 duration_adjust'),
     *_names('covered_call_rec', '_yf_retry _norm_cdf _norm_pdf _bs_d1d2 call_delta call_gamma bs_call_price call_extrinsic itm_prob_rn itm_prob_real expected_upside_lost regret_prob _estimate_drift compute_vol_model _exec_premium _spread_pct _safe_int _liquidity_score _clears_profit_floor _expiry_implied_move get_risk_events normalize_ticker load_holdings _market_price _compute_opp_score _compute_scores analyze _lot_tax_friction _check_assignment_eligible _build_mgmt_context_from_db evaluate_cc_management_state evaluate_cc_roll_chain _remaining_call_alpha _friction_at_expiry _suggest_next_call _capture_quote_rows evaluate_open_position'),

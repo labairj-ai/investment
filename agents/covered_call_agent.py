@@ -187,6 +187,13 @@ def _build_candidates(ticker: str, recs_df) -> tuple[list[dict], dict[str, dict]
     if eligible.empty:
         return [], {}
 
+    # Reprice the existing alpha component on the same fixed opportunity scale.
+    # Compare like with like when the whole shortlist has FIFO evidence.
+    if {'opp_score','expected_tax_cost','cc_alpha_pct','spot'} <= set(eligible.columns) and (
+            eligible.expected_tax_cost.notna().all() and (eligible.spot > 0).all()):
+        gross = eligible.cc_alpha_pct
+        net = gross - eligible.expected_tax_cost / eligible.spot
+        eligible['opp_score'] += 30 * ((net/.025).clip(0,1) - (gross/.025).clip(0,1))
     eligible = eligible.sort_values("opp_score" if "opp_score" in eligible.columns else "score", ascending=False).head(5)
 
     candidates: list[dict] = []
@@ -209,6 +216,9 @@ def _build_candidates(ticker: str, recs_df) -> tuple[list[dict], dict[str, dict]
             "score": float(row["score"]),
             "opp_score": float(row.get("opp_score",row["score"])),
             "has_caution": bool(row.get("has_caution", False)),
+            "tax_screen": row.get("qcc_screen", "UNASSESSED"),
+            "tax_warning": row.get("tax_rule_warning"),
+            "assignment_cost": _safe_float(row.get("expected_tax_cost")),
         })
     return candidates, id_to_row
 
@@ -676,6 +686,7 @@ def _analyze_ticker(ctx: AgentContext, ticker: str) -> list[Recommendation]:
         f"premium=${c['exec_premium']:.2f}, cc_alpha={c['cc_alpha']:.4f}, "
         f"regret_prob={c['regret_prob']:.1%}, delta={c['delta']:.3f}, "
         f"iv_richness={c['iv_richness']:.3f}, opp_score={c['opp_score']:.2f}, v2_relative_score={c['score']:.2f}"
+        + f" QCC={c.get('tax_screen')}, review={c.get('tax_warning')}, expected_assignment_tax_per_share={c.get('assignment_cost')}"
         + (" [CAUTION event]" if c["has_caution"] else "")
         for c in candidates
     )

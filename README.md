@@ -901,7 +901,7 @@ the tracker. The checkbox starts unchecked for corrections.
 
 **Tax Agent** — runs proactive lot-level tax-timing and loss-harvest analysis as part of the agent pipeline. **WAIT** recommendations fire when a lot is 30–45 days from long-term crossover and has an unrealized gain; the reported "avoidable tax" is `gain × (ST_rate − LT_rate)` (the incremental benefit of waiting — selling at LT still incurs LT tax). **HARVEST** recommendations fire for both ST and LT lots with unrealized losses above the minimum threshold: ST losses offset ST gains (at `ST_TAX_RATE`); LT losses offset LT gains first (at `LT_TAX_RATE`), then excess offsets ST gains. Both rates are configurable in `config/strategy.json`. Wash sale window (30 days before/after) is included in all HARVEST recommendation payloads.
 
-**Tax integration:** CC option gains/losses flow into the **Short-Term / Ordinary** KPI tile when a position expires or is bought back (short-term capital gain/loss per IRS Pub. 550). If a call is exercised/assigned, the premium is added to the proceeds from selling the underlying shares and the resulting stock gain follows the stock's holding period — that event is recorded via the **Assigned** close type which optionally books the stock sale through the FIFO tracker. Qualified-covered-call and straddle rules (IRC §1092) may further affect holding-period treatment; consult a tax advisor.
+**Tax integration:** Expiration and buyback results generally enter short-term capital gains. Matched assignment premiums increase FIFO stock sale proceeds. Review flagged losses and unmatched sales before using the estimate. See [Publication 550 assumptions and evidence](docs/covered-call-tax.md).
 
 ### Buffett Deep-Dive Analyzer
 

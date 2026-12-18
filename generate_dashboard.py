@@ -5244,23 +5244,25 @@ function renderRealizedGains() {{
   sells = sells.slice().sort((a,b) => b.sell_date.localeCompare(a.sell_date));
 
   const stockSTGain = sells.reduce((s, x) => s + (x.st_gain || 0), 0);
-  const ltGain      = sells.reduce((s, x) => s + (x.lt_gain || 0), 0);
+  let ltGain      = sells.reduce((s, x) => s + (x.lt_gain || 0), 0);
   const stockTotal  = sells.reduce((s, x) => s + (x.realized_gain || 0), 0);
 
-  // CC premium income — always short-term ordinary income
+  // Matched assignment proceeds follow delivered FIFO shares.
   const yearCCClosed = _allCCPositions.filter(p =>
     p.status !== "open" && p.net_premium != null &&
     (yearFilter === "all" || p.closed_date?.startsWith(curYear))
   );
-  const ccNetTotal = yearCCClosed.reduce((s, p) => s + (p.net_premium || 0), 0);
+  const ccNetTotal = yearCCClosed.reduce((s, p) => s + (p.tax_st ?? p.net_premium ?? 0), 0);
+  const ccLong = yearCCClosed.reduce((s,p) => s + (p.tax_lt || 0), 0);
+  ltGain += ccLong;
 
   // Prior YTD gains not yet entered as individual transactions (all ST until validated)
   const PRIOR_ST_2026 = 5288.53;
-  const priorST = (yearFilter === "cur") ? PRIOR_ST_2026 : 0;
+  const priorST = (yearFilter === "cur" && String(curYear) === "2026") ? PRIOR_ST_2026 : 0;
 
   // Combined totals
   const stGain    = stockSTGain + ccNetTotal + priorST;
-  const totalGain = stockTotal  + ccNetTotal + priorST;
+  const totalGain = stockTotal  + ccNetTotal + ccLong + priorST;
   const hasData   = sells.length > 0 || yearCCClosed.length > 0 || priorST > 0;
 
   // Aggregate NIIT uses IRS lesser-of formula: 3.8% × min(NII, max(0, MAGI − $250k threshold))
@@ -5301,6 +5303,8 @@ function renderRealizedGains() {{
     if (sells.length)        parts.push(`${{sells.length}} stock sale${{sells.length!==1?"s":""}}`);
     if (yearCCClosed.length) parts.push(`${{yearCCClosed.length}} CC close${{yearCCClosed.length!==1?"s":""}}`);
     if (priorST > 0)         parts.push(`+${{fmt2(priorST)}} prior ST (unvalidated)`);
+    const pending = yearCCClosed.filter(p => p.tax_review);
+    if (pending.length) parts.push(pending.length + " pending tax review (losses provisional, unmatched assignments excluded)");
     countEl.textContent = parts.join(" · ");
   }}
   const stSubEl = document.getElementById("gains-st-sub");
@@ -5345,14 +5349,14 @@ function _updateTaxBillKPI() {{
     p.status !== "open" && p.net_premium != null &&
     p.closed_date && p.closed_date.startsWith(String(dispYear))
   );
-  const ccNet = yCCClosed.reduce((s, p) => s + (p.net_premium || 0), 0);
+  const ccNet = yCCClosed.reduce((s, p) => s + (p.tax_st ?? p.net_premium ?? 0), 0);
 
   // Prior unvalidated ST (only applies for 2026 display year)
   const PRIOR_ST_2026 = 5288.53;
   const priorST = dispYear === 2026 ? PRIOR_ST_2026 : 0;
 
   const stGain  = stockST + ccNet + priorST;
-  const ltGain  = stockLT;
+  const ltGain  = stockLT + yCCClosed.reduce((s,p) => s + (p.tax_lt || 0), 0);
   const NIIT_THRESHOLD_KPI = 250000;
   const niiKPI         = Math.max(0, stGain) + Math.max(0, ltGain);
   const niitCheckedKPI = document.getElementById("tax-niit")?.checked;
@@ -6823,7 +6827,7 @@ function setCCCloseType(type) {{
         if (desc) desc.textContent =
           `${{shares}} shares of ${{p.ticker}} will be sold at the ${{p.strike.toFixed(2)}} strike. ` +
           `The capital gain or loss on those shares (vs. your cost basis) goes in the ST/LT section above. ` +
-          `The option premium (${{_fmtGain(p.net_premium ?? p.premium_per_contract * p.contracts * 100)}}) is tracked separately as CC income.`;
+          `The option premium (${{_fmtGain(p.net_premium ?? p.premium_per_contract * p.contracts * 100)}}) increases tax proceeds on the matched stock sale.`;
       }}
     }}
   }}
@@ -7713,7 +7717,7 @@ function openTxnModal() {{
     }});
   }}
 
-  // 2. CC closed positions (always short-term ordinary income)
+  // 2. CC tax adjustments (cash premiums remain in the position ledger)
   const ccClosed = _allCCPositions.filter(p =>
     p.status !== "open" && p.net_premium != null &&
     (yearFilter === "all" || p.closed_date?.startsWith(curYear))
@@ -7727,15 +7731,16 @@ function openTxnModal() {{
       ticker:    p.ticker,
       date:      p.closed_date || "—",
       detail:    `${{p.contracts}}× $${{p.strike.toFixed(2)}} call · exp ${{p.expiry}}`,
-      total:     p.net_premium,
-      st:        p.net_premium,  // always ST
-      lt:        0,
-      notes:     p.notes || "",
+      total:     (p.tax_st ?? p.net_premium) + (p.tax_lt || 0),
+      st:        p.tax_st ?? p.net_premium,
+      lt:        p.tax_lt || 0,
+      notes:     [p.notes, p.tax_review, p.tax_proceeds && "Stock proceeds $" + p.tax_proceeds.toFixed(2),
+                  p.tax_deferred && "Deferred $" + p.tax_deferred.toFixed(2)].filter(Boolean).join(" · "),
     }});
   }}
 
   // 3. Prior-year ST lump (current year view only)
-  if (yearFilter === "cur" && PRIOR_ST_2026 > 0) {{
+  if (yearFilter === "cur" && String(curYear) === "2026" && PRIOR_ST_2026 > 0) {{
     txns.push({{
       typeBadge: `<span style="background:#fff8e1;color:#8a6d00;border:1px solid #ffe082;border-radius:3px;padding:1px 6px;font-size:9px;font-weight:700;">PRIOR ST</span>`,
       ticker:    "—",
@@ -9660,6 +9665,7 @@ function loadCoveredCallLab() {{
         title.textContent=c.id+' · '+(c.selected_v2?'Champion ':'')+(c.selected_v3?'Challenger ':'')+' · V2 '+number(f.score)+' · V3 margin '+number(f.utility_margin)+' · '+(f.eligible?'eligible':f.rejection_reasons.join(', '));
         inner.appendChild(title); details.appendChild(inner);
         line('Coverage '+number(f.overwrite_fraction)+' · Premium '+number(f.expected_premium)+' − upside '+number(f.expected_upside_surrendered)+' − management '+number(f.expected_management_cost)+' − execution '+number(f.expected_execution_cost)+' − tax '+number(f.expected_tax_cost)+' = alpha '+number(f.adjusted_cc_alpha),inner);
+        line('Publication 550 · '+(f.qualified_covered_call_state || 'Unassessed')+' · '+(f.tax_rule_warning || 'Standard investor assumptions'),inner);
         line('Terminal regret base / conservative '+number(f.regret_prob_base)+' / '+number(f.regret_prob_conservative)+' · Strike touch '+number(f.strike_touch_prob)+' · Delta 30 / 50 touch '+number(f.delta30_touch_prob)+' / '+number(f.delta50_touch_prob),inner);
         line('Market path / reconstructed delta / censoring: '+JSON.stringify(c.labels),inner);
         line('Surface IV: observed '+number(f.impliedVolatility)+' / expected '+number(f.surface_expected_iv)+' · '+f.surface_interpolation_quality+' · Event variance '+number(f.event_variance_estimate_v2)+' · '+f.event_variance_quality,inner);
