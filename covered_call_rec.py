@@ -547,6 +547,16 @@ def analyze(ticker: str, avg_cost: float, shares: float):
 
     surface_points = []
     raw_quote_snapshot = {}
+    grant_facts = {}
+    # Unadjusted grant prices. Historical volatility continues using adjusted bars.
+    try:
+        bars = _yf_retry(lambda: stock.history(period="5d", auto_adjust=False))
+        if len(bars) >= 2 and bars.index[-1].date() == today:
+            prior, opening = float(bars.Close.iloc[-2]), float(bars.Open.iloc[-1])
+            if all(math.isfinite(x) and x > 0 for x in (prior, opening)):
+                grant_facts = dict(prior_close=prior, open=opening, listed_investor=True)
+    except Exception:
+        pass  # qualification remains explicitly unassessed
 
     def _build_rows(expirations, mid_mode):
         import pandas as pd
@@ -773,6 +783,9 @@ def analyze(ticker: str, avg_cost: float, shares: float):
     return {
         "all_calls":         all_calls,
         "surface_points": surface_points,
+        "grant_facts": grant_facts,
+        "strike_ladders": {exp: sorted(s for e,s in raw_quote_snapshot if e == exp)
+                           for exp in {e for e,_ in raw_quote_snapshot}},
         "raw_rejected_quotes": [raw for key,raw in raw_quote_snapshot.items()
             if key not in {(r['expiration'],float(r['strike'])) for r in all_calls.to_dict('records')}],
         "snapshot_timestamp": now_utc().isoformat(),

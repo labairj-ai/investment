@@ -2352,6 +2352,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 )]
                 from covered_call_daily_pnl import annotate_positions
                 daily_report = annotate_positions(conn, positions)
+                from covered_call_tax import annotate
+                annotate(conn, positions)
             finally:
                 conn.close()
             # Compute mark-to-market P&L for open positions

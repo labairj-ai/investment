@@ -10,7 +10,7 @@ from statistics import NormalDist
 from datetime import date
 import numpy as np
 
-VERSION = 'cc-v3.4'
+VERSION = 'cc-v3.5'
 N = NormalDist()
 
 
@@ -271,18 +271,38 @@ def tax_metrics(ticker, row, contracts, policy):
     detail=_lot_tax_friction(ticker,float(row['strike']),shares,date.fromisoformat(row['expiration'])) if shares else None
     available=bool(detail and detail.available)
     schedule=detail.lot_schedule if available else []
+    from covered_call_tax import qualification, adjusted_threshold
+    from covered_call_rec import TAX_ST_RATE, TAX_LT_RATE
+    from datetime import timedelta
+    expiry = date.fromisoformat(row['expiration'])
+    start = expiry - timedelta(days=int(row['dte']))
+    facts = row.get('grant_facts')
+    state, price, warning = qualification(start, expiry, row['strike'], facts or {})
+    premium = float(row.get('exec_premium') or 0)
+    for lot in schedule:
+        if not lot.get('purchase_date'):
+            continue
+        bought = date.fromisoformat(lot['purchase_date'])
+        # Scenario for potentially offsetting calls, never a realized straddle finding.
+        threshold = adjusted_threshold(bought, start, expiry, state,
+                                       price is not None and row['strike'] < price,
+                                       state == 'NONQUALIFIED')
+        gain = lot['allocated_shares']*(row['strike']+premium-lot['cost_per_share'])
+        lot.update(tax_lt_date=threshold.isoformat(), assignment_gain=gain,
+                   friction_contribution=round(max(0,gain)*(TAX_ST_RATE-TAX_LT_RATE),2)
+                   if expiry < threshold else 0)
     cost=sum(float(l['friction_contribution']) for l in schedule)
     # Warning only: qualification needs more facts than this quote snapshot.
     return dict(tax_data_available=available, assignment_lot_schedule=schedule,
         shares_potentially_delivered=shares, projected_assignment_gain=sum(
-            float(l['allocated_shares'])*(float(row['strike'])-float(l['cost_per_share'])) for l in schedule) if available else None,
+            l.get('assignment_gain',float(l['allocated_shares'])*(float(row['strike'])-float(l['cost_per_share']))) for l in schedule) if available else None,
         expected_tax_cost=cost/max(1,shares)*float(row['itm_prob_real_conservative']) if available else None,
-        tax_rule_warning='QCC_REVIEW_REQUIRED' if int(row['dte'])<30 else 'QCC_UNASSESSED',
-        qualified_covered_call_state='UNASSESSED',
+        tax_rule_warning=warning, qcc_screen=state,
+        qualified_covered_call_state=state if facts else 'UNASSESSED',
         ex_dividend_early_assignment_risk='REVIEW_EVENT' if any('dividend' in str(e).lower() for e in row.get('risk_events', [])) else 'NO_KNOWN_EVENT',
         assignment_floor_compatible=policy.get('acceptable_assignment_min_price') is None or row['strike']>=policy['acceptable_assignment_min_price'],
         thesis_assignment_acceptable=(policy.get('assignment_policy') or {}).get('allowed',True),
-        tax_model_version='fifo-entry-1', tax_assumptions='FIFO, expiry disposal, ST-LT differential; no QCC tax conclusion',
+        tax_model_version='fifo-entry-2', tax_assumptions='FIFO with premium, expiry, ST-LT differential. Listed investor. Nonqualified offsetting scenario.',
         tax_unavailable_reason=None if available else (detail.reason if detail else 'zero overwrite'))
 
 
@@ -357,7 +377,10 @@ def prepare(ticker, result, policy, shares, config, fills=(), history=()):
             lost=expected_upside_lost(*args)
             row['upside_lost_'+label]=lost;row['cc_alpha_'+label]=row['exec_premium']-lost
         row.update(path_metrics(spot,row,vm,result.get('dividend_yield',0),paths=int(config.get('path_count',2048))))
+        row['grant_facts'] = dict(result.get('grant_facts') or {},
+                                  strikes=result.get('strike_ladders',{}).get(row['expiration'],[]))
         row.update(execution(row,fills,config));row.update(tax_metrics(ticker,row,coverage['recommended_contracts'],policy))
+        row.pop('grant_facts', None)
         row.update(utility(row,spot,config))
         row['v3_rejection_reasons']=list(row['rejection_reasons'])
         if config.get('regime_enabled') and regime['regime_state']=='STRONG_UPTREND':

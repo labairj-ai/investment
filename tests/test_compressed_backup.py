@@ -17,6 +17,7 @@ def test_backup_delivers_restorable_gzip_without_raw_database_blob(tmp_path):
     project=tmp_path/'project';project.mkdir();(project/'out').mkdir();(project/'scripts').mkdir();(project/'venv/bin').mkdir(parents=True)
     shutil.copy(root/'backup_data.sh',project/'backup_data.sh')
     shutil.copy(root/'scripts/watchdog_backup_snapshot.py',project/'scripts/watchdog_backup_snapshot.py')
+    shutil.copy(root/"scripts/backup_slim_snapshot.py",project/"scripts/backup_slim_snapshot.py")
     (project/'venv/bin/python3').symlink_to(sys.executable)
     with sqlite3.connect(project/'out/investment.db') as c:
         c.executescript("CREATE TABLE investment_theses(ticker,version); CREATE TABLE thesis_claims(thesis_id,id); CREATE TABLE proof(value); INSERT INTO proof VALUES ('retained');")

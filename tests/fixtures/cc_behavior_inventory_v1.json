@@ -111,6 +111,8 @@
       "covered_call_surface.interpolate_delta",
       "covered_call_surface.surface_v2",
       "covered_call_surface.valid_points",
+      "covered_call_tax.adjusted_threshold",
+      "covered_call_tax.qualification",
       "covered_call_v3.bounded",
       "covered_call_v3.divergence",
       "covered_call_v3.drift_model",

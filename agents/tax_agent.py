@@ -66,14 +66,8 @@ def _ytd_st_gains(year: str) -> float:
         ).fetchall()
         st_from_sells = sum(r["st_gain"] or 0.0 for r in sell_rows)
 
-        # CC premium income is always short-term ordinary income
-        cc_rows = conn.execute(
-            "SELECT net_premium FROM cc_positions "
-            "WHERE status IN ('expired', 'closed') "
-            "AND strftime('%Y', closed_date) = ? "
-            "AND net_premium > 0", (year,)
-        ).fetchall()
-        st_from_cc = sum(r["net_premium"] or 0.0 for r in cc_rows)
+        from covered_call_tax import year_totals
+        st_from_cc, _ = year_totals(conn, year)
         conn.close()
         return st_from_sells + st_from_cc
     except Exception as e:
@@ -91,8 +85,10 @@ def _ytd_lt_gains(year: str) -> float:
             "SELECT lt_gain FROM sell_transactions "
             "WHERE strftime('%Y', sell_date) = ?", (year,)
         ).fetchall()
+        from covered_call_tax import year_totals
+        _, lt_from_cc = year_totals(conn, year)
         conn.close()
-        return sum(r["lt_gain"] or 0.0 for r in rows)
+        return lt_from_cc + sum(r["lt_gain"] or 0.0 for r in rows)
     except Exception as e:
         print(f"[tax] YTD LT gains query error: {e}")
         return 0.0
