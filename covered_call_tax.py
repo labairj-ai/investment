@@ -83,10 +83,16 @@ def annotate(conn, positions, evidence=None):
         if database:
             path = Path(database).with_name('cc_tax_evidence.json')
             if path.is_file():
-                loaded = json.loads(path.read_text())
-                evidence = {str(p['id']): loaded[str(p['id'])]['facts'] for p in positions
-                            if str(p['id']) in loaded and loaded[str(p['id'])]['trade'] ==
-                            [p.get(k) for k in ('ticker','opened_date','expiry','strike','closed_date','net_premium')]}
+                try:
+                    loaded = json.loads(path.read_text())
+                    for p in positions:
+                        key = str(p['id'])
+                        item = loaded.get(key, {})
+                        trade = [p.get(k) for k in ('ticker','opened_date','expiry','strike','closed_date','net_premium')]
+                        if item.get('trade') == trade and isinstance(item.get('facts'), dict):
+                            evidence[key] = item['facts']
+                except (AttributeError, OSError, ValueError):
+                    evidence = {}  # Preserve provisional estimates and review labels.
     groups = defaultdict(list)
     for p in positions:
         net = p.get('net_premium')

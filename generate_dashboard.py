@@ -5376,7 +5376,8 @@ function _updateTaxBillKPI() {{
   const subEl   = document.getElementById("kpi-tax-sub");
   if (!labelEl || !valEl || !subEl) return;
 
-  labelEl.textContent = isPrior ? `${{dispYear}} Tax Bill (Final)` : `Est. ${{dispYear}} Tax Bill`;
+  const reviewCount = yCCClosed.filter(p => p.tax_review).length;
+  labelEl.textContent = `Est. ${{dispYear}} Tax Bill` + (reviewCount ? ` · ${{reviewCount}} to review` : "");
   valEl.textContent   = totTax > 0 ? fmt(totTax) : "$0";
   valEl.style.color   = totTax > 0 ? "#c0392b" : "#27ae60";
   subEl.textContent   = totTax > 0 ? `ST ${{fmt(stTax)}} · LT ${{fmt(ltTax)}}` : "No realized gains yet";
