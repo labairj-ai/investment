@@ -127,6 +127,8 @@ def annotate(conn, positions, evidence=None):
                     p, evidence.get(str(p['id']), {}))
             except (ValueError, TypeError, KeyError):
                 p['tax_review'] = 'CHECK_LOSS_EVIDENCE'
+    from cc_tax_review import apply_reviews
+    apply_reviews(conn, positions)
     for (ticker, day, strike), calls in groups.items():
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='sell_transactions'").fetchone():
             continue
