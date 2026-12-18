@@ -85,3 +85,16 @@ def test_shortlist_reprices_alpha():
     rows = [dict(base,strike=105,opp_score=75,expected_tax_cost=1),
             dict(base,strike=110,opp_score=70,expected_tax_cost=0)]
     assert _build_candidates('ABC',pd.DataFrame(rows))[0][0]['strike'] == 110
+
+
+def test_mixed_stock_term_and_nonqualified_loss():
+    p = dict(opened_date=str(START), closed_date='2026-06-01', expiry='2026-09-18',
+             strike=125, contracts=1, net_premium=-500)
+    facts = dict(FACTS, later_year_gain=False, lots=[
+        dict(purchase_date='2024-01-01',shares=60),
+        dict(purchase_date='2025-05-20',shares=40)])
+    assert loss_split(p,facts) == (-200,-300,0,None)
+    short_call = dict(p,expiry='2026-06-01')
+    assert loss_split(short_call,dict(facts,offsetting=True,year_end_gain=100)) == (-160,-240,100,None)
+    facts['lots'].pop()
+    assert loss_split(p,facts)[3] == 'CHECK_STOCK_TERM'

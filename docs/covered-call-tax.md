@@ -32,8 +32,10 @@ total premium. Supply the full standard listed strike ladder for the expiration.
 Use offsetting only after confirming substantial risk reduction. Supply
 year_end_gain as remaining unrecognized offsetting gain attributable to this
 loss, without reuse across positions. Use purchase_date only for uniform stock
-term. Mark complex_straddle true for manual review of overlapping positions,
-wash sales, mixed terms or prior suspensions. Extended contracts require
+term. For mixed terms, supply lots as a list of objects with purchase_date
+and shares totaling contracts times 100. This assumes proportional allocation
+of any deferred loss. Mark complex_straddle true for manual review of overlapping
+positions, wash sales, unequal allocations or prior suspensions. Extended contracts require
 term_exception_verified. Reconcile deferred amounts separately in later years.
 This is a current-year estimate, without automatic carryover, broker lot
 identification or full return-level tax netting.

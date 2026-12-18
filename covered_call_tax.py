@@ -64,14 +64,33 @@ def loss_split(p, facts):
         deferred = 0
     else:
         return -loss, 0, 0, reason or 'CHECK_STRADDLE_AND_YEAR_END'
-    lt = 0
-    if state == 'QUALIFIED' and itm:
-        if 'purchase_date' not in facts:
-            return deferred-loss, 0, deferred, 'CHECK_STOCK_TERM'
-        bought = date.fromisoformat(facts['purchase_date'])
-        if end >= adjusted_threshold(bought, start, end, state, True, False):
-            lt = deferred-loss
-    return deferred-loss-lt, lt, deferred, None
+    recognized = round(deferred-loss, 2)
+    # Chapter 4 uses the close date for an ITM qualified call, but the
+    # inception date for a straddle whose offsetting stock was already held.
+    qcc_itm = state == 'QUALIFIED' and itm and qualified_pair
+    straddle = (not qualified_pair and facts.get('offsetting') is True) or special
+    if not recognized or not (qcc_itm or straddle):
+        return recognized, 0, deferred, None
+    shares = p.get('contracts', 1) * 100
+    lots = facts.get('lots')
+    if not lots and facts.get('purchase_date'):
+        lots = [dict(purchase_date=facts['purchase_date'], shares=shares)]
+    if (not lots or shares <= 0 or any(l['shares'] <= 0 for l in lots)
+            or not math.isclose(sum(l['shares'] for l in lots), shares, abs_tol=1e-6)):
+        return recognized, 0, deferred, 'CHECK_STOCK_TERM'
+    long = 0
+    for lot in lots:
+        bought = date.fromisoformat(lot['purchase_date'])
+        if bought > start:
+            return recognized, 0, deferred, 'CHECK_STOCK_TERM'
+        if qcc_itm:
+            eligible = end >= adjusted_threshold(bought, start, end, state, True, False)
+        else:
+            eligible = start >= lt_threshold(bought)
+        if eligible:
+            long += lot['shares']
+    lt = round(recognized * long / shares, 2)
+    return round(recognized-lt, 2), lt, deferred, None
 
 
 def annotate(conn, positions, evidence=None):
