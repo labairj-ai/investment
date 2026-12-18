@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from dashboard_tax_review import REVIEW_PANEL, REVIEW_JS
 import html as _html
 import json
 import os
@@ -2689,6 +2690,7 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
   </div>
 </div>
 
+{REVIEW_PANEL}
 <!-- Unified Tax Transactions Modal -->
 <div id="txn-overlay" onclick="txnOverlayClick(event)"
   style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1100;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;">
@@ -2992,6 +2994,8 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
     </div>
     <div class="kpi kpi-link" onclick="document.getElementById('realized-gains-card').scrollIntoView({{behavior:'smooth',block:'start'}})">
       <div class="label" id="kpi-tax-label">Est. Tax Bill</div>
+      <button type="button" id="review-count" onclick="event.stopPropagation();openLossReviews()" hidden
+        style="background:none;border:none;padding:2px 0;color:#195684;font-size:12px;text-decoration:underline;cursor:pointer"></button>
       <div class="value" id="kpi-tax-value" style="color:#c0392b;">—</div>
       <div class="sub" id="kpi-tax-sub" style="color:#aaa;font-size:11px;"></div>
     </div>
@@ -3223,6 +3227,7 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
           <option value="all">All Time</option>
         </select>
         <button onclick="renderRealizedGains()" style="font-size:11px;padding:4px 12px;background:#f4f6f9;border:1px solid #dde;border-radius:5px;cursor:pointer;color:#555;">↻</button>
+        <button class="reviewLink" onclick="openLossReviews()">Review calls</button>
         <button onclick="openTxnModal()" style="font-size:11px;padding:4px 12px;background:#f4f6f9;border:1px solid #dde;border-radius:5px;cursor:pointer;color:#555;font-weight:600;">📋 All Transactions</button>
         <button onclick="openTLH()" style="font-size:11px;padding:4px 12px;background:#1a2340;border:none;border-radius:5px;cursor:pointer;color:#fff;font-weight:600;">✂ Tax Harvesting</button>
       </div>
@@ -5377,7 +5382,12 @@ function _updateTaxBillKPI() {{
   if (!labelEl || !valEl || !subEl) return;
 
   const reviewCount = yCCClosed.filter(p => p.tax_review).length;
-  labelEl.textContent = `Est. ${{dispYear}} Tax Bill` + (reviewCount ? ` · ${{reviewCount}} to review` : "");
+  labelEl.textContent = `Est. ${{dispYear}} Tax Bill`;
+  const reviewButton = document.getElementById("review-count");
+  if (reviewButton) {{
+    reviewButton.hidden = !reviewCount;
+    reviewButton.textContent = reviewCount + " to review →";
+  }}
   valEl.textContent   = totTax > 0 ? fmt(totTax) : "$0";
   valEl.style.color   = totTax > 0 ? "#c0392b" : "#27ae60";
   subEl.textContent   = totTax > 0 ? `ST ${{fmt(stTax)}} · LT ${{fmt(ltTax)}}` : "No realized gains yet";
@@ -7679,6 +7689,7 @@ function openTLH() {{
 function closeTLH() {{ document.getElementById("tlh-overlay").style.display = "none"; }}
 function tlhOverlayClick(e) {{ if (e.target === document.getElementById("tlh-overlay")) closeTLH(); }}
 
+{REVIEW_JS}
 // ── All Tax Transactions Modal ────────────────────────────────────────────
 function openTxnModal() {{
   const yearFilter = document.getElementById("gains-year-filter")?.value || "cur";
@@ -7735,6 +7746,7 @@ function openTxnModal() {{
       total:     (p.tax_st ?? p.net_premium) + (p.tax_lt || 0),
       st:        p.tax_st ?? p.net_premium,
       lt:        p.tax_lt || 0,
+      reviewId: p.review_key ? Number(p.id) : null, reviewed: !!p.review_source,
       notes:     [p.notes, p.tax_review, p.tax_proceeds && "Stock proceeds $" + p.tax_proceeds.toFixed(2),
                   p.tax_deferred && "Deferred $" + p.tax_deferred.toFixed(2)].filter(Boolean).join(" · "),
     }});
@@ -7791,7 +7803,8 @@ function openTxnModal() {{
       <td style="padding:7px 8px;color:${{t.st !== 0 ? gainColor(t.st) : "#ccc"}};">${{t.st !== 0 ? fmtGain(t.st) : "—"}}</td>
       <td style="padding:7px 8px;color:${{t.lt !== 0 ? gainColor(t.lt) : "#ccc"}};">${{t.lt !== 0 ? fmtGain(t.lt) : "—"}}</td>
       <td style="padding:7px 8px;">${{rowTaxCell}}</td>
-      <td style="padding:7px 8px;font-size:10px;color:#aaa;max-width:200px;">${{t.notes}}</td>
+      <td style="padding:7px 8px;font-size:10px;color:#aaa;max-width:200px;">${{t.notes}}
+        ${{t.reviewId ? `<button class="reviewLink" onclick="closeTxnModal();openLossReviews(${{t.reviewId}})">${{t.reviewed?'Reviewed':'Review'}}</button>` : ""}}</td>
     </tr>`;
   }}).join("");
 

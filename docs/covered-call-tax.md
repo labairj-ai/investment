@@ -39,3 +39,17 @@ positions, wash sales, unequal allocations or prior suspensions. Extended contra
 term_exception_verified. Reconcile deferred amounts separately in later years.
 This is a current-year estimate, without automatic carryover, broker lot
 identification or full return-level tax netting.
+
+## Reviewing a loss on the dashboard
+
+Select the linked count in the tax tile or Review calls under Realized Gains
+& Tax Estimate. Select Review on a closed loss. Check your records before
+choosing a treatment and the type of supporting record. Split amounts are
+positive dollars and must total the loss. Confirm and save updates both
+the dashboard and the tax agent. Leave uncertain rows pending.
+
+Reviewed → View → Reopen restores the provisional calculation. Changes are
+recorded as new rows in cc_loss_reviews. Original trade and sale records
+stay intact. An edited trade with a different fingerprint requires review
+again. Automatic evidence takes priority if it resolves the flag. Assignment
+mismatches still require reconciliation of the actual equity sale.

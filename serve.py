@@ -2078,6 +2078,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parsed.path in ("/api/development-agent/decision", "/api/development-agent/review", "/api/development-agent/owner-review"):
             from dev_agent.dashboard import handle
             return handle(self, parsed.path, mutation=True)
+        if parsed.path == "/api/cc-tax-review":
+            from cc_tax_review import same_origin, submit
+            from contextlib import closing
+            try:
+                if not same_origin(self.headers):
+                    return self._json_error(403, "Open the review from this dashboard.")
+                if not 0 < int(self.headers.get("Content-Length", 0)) <= 4096:
+                    return self._json_error(400, "Invalid review request.")
+                db = PROJECT_DIR / "out" / "investment.db"
+                with closing(sqlite3.connect(db.as_uri()+"?mode=rw", uri=True, timeout=5)) as conn:
+                    result = submit(conn, self._read_body())
+                return self._json(result)
+            except ValueError as exc:
+                return self._json_error(400, str(exc))
+            except sqlite3.Error:
+                return self._json_error(503, "Unable to save. Refresh and retry.")
         if parsed.path == "/api/cc-positions":
             self._handle_cc_add()
         elif parsed.path == "/api/cc-import":
