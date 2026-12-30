@@ -2029,6 +2029,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._handle_advisor_health()
         elif parsed.path == "/api/learning/readiness":
             self._handle_learning_readiness()
+        elif parsed.path == "/api/learning/cohort-timeline":
+            self._handle_learning_cohort_timeline()
         elif parsed.path == "/api/learning/champion-challenger":
             self._handle_champion_challenger()
         # ── Alpaca paper account endpoints ────────────────────────────────────
@@ -5876,6 +5878,68 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
 
     # ── Learning Readiness Report (0385) ─────────────────────────────────────
+
+    def _handle_learning_cohort_timeline(self):
+        """GET /api/learning/cohort-timeline — cohort maturity and promotion gate forecast."""
+        import agent_db, time as _time
+        conn = None
+        try:
+            conn = agent_db._connect()
+            h3m = "3m"
+            # Cohort summary: group decision_episodes by capture month
+            rows = conn.execute("""
+                SELECT substr(datetime(de.captured_at, 'unixepoch'), 1, 7) AS capture_month,
+                       COUNT(*) AS total_episodes,
+                       SUM(CASE WHEN eo.id IS NOT NULL THEN 1 ELSE 0 END) AS labeled_3m,
+                       MIN(de.captured_at) AS first_captured,
+                       MAX(de.captured_at) AS last_captured
+                FROM decision_episodes de
+                LEFT JOIN episode_outcomes eo
+                       ON eo.episode_id = de.episode_id AND eo.horizon = ?
+                WHERE de.captured_at > 1789000000
+                GROUP BY capture_month
+                ORDER BY capture_month
+            """, (h3m,)).fetchall()
+            cutoff_91 = _time.time() - 91 * 86400
+            cohorts = []
+            for r in rows:
+                last_cap = r["last_captured"] or 0
+                label_opens = last_cap + 91 * 86400  # earliest all episodes can be labeled
+                from datetime import datetime as _dt, timezone as _tz
+                cohorts.append({
+                    "capture_month":    r["capture_month"],
+                    "total_episodes":   r["total_episodes"],
+                    "labeled_3m":       r["labeled_3m"],
+                    "pct_labeled":      round(100 * r["labeled_3m"] / r["total_episodes"], 1) if r["total_episodes"] else 0,
+                    "first_captured":   _dt.fromtimestamp(r["first_captured"], _tz.utc).strftime("%Y-%m-%d") if r["first_captured"] else None,
+                    "last_captured":    _dt.fromtimestamp(last_cap, _tz.utc).strftime("%Y-%m-%d") if last_cap else None,
+                    "label_date":       _dt.fromtimestamp(label_opens, _tz.utc).strftime("%Y-%m-%d"),
+                    "label_open":       label_opens,
+                    "is_mature":        last_cap < cutoff_91,
+                })
+            # Promotion gate values from learning_models (most recent)
+            model_row = conn.execute(
+                "SELECT model_version, training_n, unique_tickers, unique_decision_dates, unique_weeks, lifecycle_state, validation_metrics FROM learning_models ORDER BY created_at DESC LIMIT 1"
+            ).fetchone()
+            gate_values = {}
+            if model_row:
+                vm = json.loads(model_row["validation_metrics"] or "{}")
+                gate_values = {
+                    "unique_tickers":        {"value": model_row["unique_tickers"] or 0, "minimum": 10},
+                    "unique_decision_dates": {"value": model_row["unique_decision_dates"] or 0, "minimum": 30},
+                    "unique_weeks":          {"value": model_row["unique_weeks"] or 0, "minimum": 4},
+                    "cv_folds":              {"value": vm.get("cv_folds") or 0, "minimum": 3},
+                    "beats_baseline":        {"value": vm.get("beats_baseline"), "minimum": True},
+                    "lifecycle":             model_row["lifecycle_state"],
+                    "model_version":         model_row["model_version"],
+                    "training_n":            model_row["training_n"],
+                }
+            self._json({"ok": True, "cohorts": cohorts, "gates": gate_values})
+        except Exception as e:
+            self._json({"ok": False, "error": str(e)})
+        finally:
+            if conn:
+                conn.close()
 
     def _handle_learning_readiness(self):
         """GET /api/learning/readiness — consolidated learning loop readiness report (0385)."""

@@ -3682,6 +3682,13 @@ def build_dashboard(portfolio, layers, holdings, *, include_valuation=False):
       </div>
     </div>
 
+    <!-- ── Zone 2.5: Promotion Roadmap ── -->
+    <div style="background:#fff;border-radius:10px;padding:18px 22px;box-shadow:0 1px 4px rgba(0,0,0,.07);margin-bottom:16px;">
+      <h3 style="margin:0 0 4px;font-size:14px;font-weight:700;color:#2d3748;">Promotion Roadmap</h3>
+      <p style="margin:0 0 14px;font-size:12px;color:#718096;">Gate progress and cohort maturity dates required for the model to advance from TRAINED → OBSERVE → PAPER_ACTIVE.</p>
+      <div id="learning-roadmap" style="color:#718096;font-size:13px;">Loading…</div>
+    </div>
+
     <!-- ── Zone 3: Champion vs Challenger Portfolio ── -->
     <div style="background:#fff;border-radius:10px;padding:18px 22px;box-shadow:0 1px 4px rgba(0,0,0,.07);margin-bottom:16px;">
       <h3 style="margin:0 0 4px;font-size:14px;font-weight:700;color:#2d3748;">Champion vs Challenger Portfolio</h3>
@@ -9691,8 +9698,106 @@ function loadCoveredCallLab() {{
   }}).catch(function(e) {{el.textContent='Covered-call diagnostics unavailable: '+e.message;}});
 }}
 
+function loadLearningRoadmap() {{
+  var el = document.getElementById('learning-roadmap');
+  if (!el) return;
+  fetch('/api/learning/cohort-timeline', {{cache:'no-store'}}).then(function(r) {{ return r.json(); }}).then(function(d) {{
+    if (!d.ok) {{ el.innerHTML = '<span style="color:#fc8181;">Error: ' + (d.error||'unknown') + '</span>'; return; }}
+    var g = d.gates || {{}};
+    var cohorts = d.cohorts || [];
+    var now = Date.now();
+
+    function _bar(label, value, minimum, unit) {{
+      var pct = minimum > 0 ? Math.min(100, Math.round(100 * value / minimum)) : (value ? 100 : 0);
+      var done = (typeof minimum === 'boolean') ? (value === minimum) : (value >= minimum);
+      var barColor = done ? '#38a169' : (pct >= 60 ? '#d69e2e' : '#3182ce');
+      var valStr = (value === null || value === undefined) ? '—' : String(value);
+      var minStr = typeof minimum === 'boolean' ? 'required' : (minimum + (unit||''));
+      return '<div style="margin-bottom:14px;">' +
+        '<div style="display:flex;justify-content:space-between;margin-bottom:4px;">' +
+          '<span style="font-size:12px;font-weight:600;color:#2d3748;">' + label + '</span>' +
+          '<span style="font-size:12px;color:' + (done?'#38a169':'#4a5568') + ';font-weight:' + (done?'700':'400') + ';">' +
+            valStr + ' / ' + minStr + (done ? ' ✓' : '') + '</span>' +
+        '</div>' +
+        '<div style="background:#e2e8f0;border-radius:4px;height:8px;overflow:hidden;">' +
+          '<div style="background:' + barColor + ';height:8px;width:' + pct + '%;transition:width .4s;border-radius:4px;"></div>' +
+        '</div>' +
+      '</div>';
+    }}
+
+    var gatesHtml =
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 32px;">' +
+      _bar('Unique Decision Dates', g.unique_decision_dates ? g.unique_decision_dates.value : 0, 30) +
+      _bar('Unique Weeks', g.unique_weeks ? g.unique_weeks.value : 0, 4) +
+      _bar('CV Folds (walk-forward)', g.cv_folds ? g.cv_folds.value : 0, 3) +
+      _bar('Beats Baseline', (g.beats_baseline && g.beats_baseline.value===true) ? 1 : 0, 1, ' (requires CV folds)') +
+      '</div>';
+
+    // Cohort timeline
+    var nowDate = new Date().toISOString().slice(0,10);
+    var tlRows = cohorts.map(function(c) {{
+      var labeledPct = c.pct_labeled;
+      var isMature = c.is_mature;
+      var statusColor = c.labeled_3m === c.total_episodes ? '#38a169' : (isMature ? '#d69e2e' : '#3182ce');
+      var statusLabel = c.labeled_3m === c.total_episodes ? 'Complete' : (isMature ? 'Labeling' : 'Pending');
+      var daysUntil = c.label_open ? Math.max(0, Math.ceil((c.label_open * 1000 - now) / 86400000)) : 0;
+      var daysStr = isMature ? '' : (' · in ' + daysUntil + 'd');
+      return '<tr style="border-top:1px solid #edf2f7;">' +
+        '<td style="padding:7px 10px;font-weight:600;color:#2d3748;">' + c.capture_month + '</td>' +
+        '<td style="padding:7px 10px;color:#4a5568;">' + c.total_episodes + '</td>' +
+        '<td style="padding:7px 10px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+            '<div style="flex:1;min-width:60px;background:#e2e8f0;border-radius:3px;height:6px;">' +
+              '<div style="background:' + statusColor + ';height:6px;width:' + labeledPct + '%;border-radius:3px;"></div>' +
+            '</div>' +
+            '<span style="font-size:11px;color:#4a5568;white-space:nowrap;">' + c.labeled_3m + ' / ' + c.total_episodes + '</span>' +
+          '</div>' +
+        '</td>' +
+        '<td style="padding:7px 10px;color:#4a5568;">' + (c.last_captured||'—') + '</td>' +
+        '<td style="padding:7px 10px;color:#4a5568;white-space:nowrap;">' + c.label_date + daysStr + '</td>' +
+        '<td style="padding:7px 10px;"><span style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:' + statusColor + ';color:#fff;">' + statusLabel + '</span></td>' +
+      '</tr>';
+    }}).join('');
+
+    var tableHtml = tlRows.length ? (
+      '<div style="overflow-x:auto;margin-top:16px;">' +
+      '<div style="font-size:10px;color:#718096;text-transform:uppercase;font-weight:700;margin-bottom:8px;">Cohort Maturity Timeline</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+      '<thead><tr style="color:#718096;font-size:10px;text-transform:uppercase;background:#f7fafc;">' +
+        '<th style="padding:6px 10px;text-align:left;">Month</th>' +
+        '<th style="padding:6px 10px;text-align:left;">Episodes</th>' +
+        '<th style="padding:6px 10px;text-align:left;min-width:140px;">3m Labels</th>' +
+        '<th style="padding:6px 10px;text-align:left;">Last Captured</th>' +
+        '<th style="padding:6px 10px;text-align:left;">All Eligible By</th>' +
+        '<th style="padding:6px 10px;text-align:left;">Status</th>' +
+      '</tr></thead><tbody>' + tlRows + '</tbody></table></div>'
+    ) : '';
+
+    var lifecycle = g.lifecycle || 'TRAINED';
+    var lcColors = {{TRAINED:'#d69e2e',OBSERVE:'#3182ce',PAPER_ACTIVE:'#38a169',SUSPENDED:'#e53e3e',RETIRED:'#a0aec0'}};
+    var lcColor = lcColors[lifecycle] || '#4a5568';
+    var lcNote = {{
+      TRAINED: 'Accumulating labeled cohorts. Gates clear as Oct → Nov → Dec decisions mature (Jan–Mar 2027).',
+      OBSERVE: 'Shadow-scoring new decisions. Needs 14+ days + 5 fresh episodes + 5 mature observations to reach PAPER_ACTIVE.',
+      PAPER_ACTIVE: 'Live scoring — challenger adjustments are applied to candidate scores.',
+      SUSPENDED: 'Edge degradation detected. Suspended until remediated.',
+      RETIRED: 'Model retired.',
+    }}[lifecycle] || '';
+
+    el.innerHTML =
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">' +
+        '<span style="display:inline-block;padding:3px 10px;border-radius:5px;font-size:12px;font-weight:700;background:' + lcColor + ';color:#fff;">' + lifecycle + '</span>' +
+        '<span style="font-size:12px;color:#718096;">' + lcNote + '</span>' +
+      '</div>' +
+      '<div style="font-size:10px;color:#718096;text-transform:uppercase;font-weight:700;margin-bottom:10px;">Gate Progress — TRAINED → OBSERVE</div>' +
+      gatesHtml +
+      tableHtml;
+  }}).catch(function(e) {{ el.innerHTML = '<span style="color:#fc8181;">Failed: ' + e.message + '</span>'; }});
+}}
+
 function loadLearningPanel(btn) {{
   loadCoveredCallLab();
+  loadLearningRoadmap();
   var _t0 = Date.now();
   if (btn) {{ btn.textContent = 'Refreshing…'; btn.disabled = true; }}
   var _restoreBtn = function() {{
