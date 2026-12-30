@@ -30,19 +30,38 @@ flock -n 9 || { echo "[backup] Another backup is running; retry later." >&2; exi
 if [ -n "${DEV_AGENT_BACKUP_SIGNING_KEY:-}" ]; then
   "$PROJECT_DIR/venv/bin/python3" "$PROJECT_DIR/scripts/backup_provenance.py" "$BACKUP_DIR/investment.db"
 fi
-# GitHub rejects individual blobs over 100 MiB. The full local snapshot above is
-# kept for provenance/local-restore; publish a slim gzip that omits the largest
-# regenerable caches (cc_candidates, cc_market_snapshots, cc_outcomes, cc_labels,
-# portfolio_brief_provenance).
-"$PROJECT_DIR/venv/bin/python3" "$PROJECT_DIR/scripts/backup_slim_snapshot.py" \
-  "$BACKUP_DIR/investment.db" "$BACKUP_DIR/investment.slim.db" \
-  cc_candidates cc_market_snapshots cc_outcomes cc_labels portfolio_brief_provenance
-gzip -n -c "$BACKUP_DIR/investment.slim.db" > "$BACKUP_DIR/investment.db.gz.tmp"
-rm -f "$BACKUP_DIR/investment.slim.db"
+# GitHub rejects individual blobs over 100 MiB.  The full local snapshot is kept
+# for provenance/local-restore.  Build a slim gzip by excluding regenerable caches
+# in priority order until the archive fits.  SLIM_EXCLUDE_ALWAYS are dropped every
+# run; SLIM_EXCLUDE_EXPAND are added one-by-one only when the archive still exceeds
+# the limit, so the backup adapts automatically as the DB grows.
+SLIM_MAX=104857600
+SLIM_EXCLUDE_ALWAYS=(cc_candidates cc_market_snapshots cc_outcomes cc_labels portfolio_brief_provenance)
+SLIM_EXCLUDE_EXPAND=(macro_experiment_candidates recommendation_dependencies recommendations critic_reviews news_snapshots agent_findings agent_runs decision_episodes episode_outcome_price_basis)
+SLIM_EXCLUDE=("${SLIM_EXCLUDE_ALWAYS[@]}")
+
+while true; do
+  "$PROJECT_DIR/venv/bin/python3" "$PROJECT_DIR/scripts/backup_slim_snapshot.py" \
+    "$BACKUP_DIR/investment.db" "$BACKUP_DIR/investment.slim.db" "${SLIM_EXCLUDE[@]}"
+  gzip -n -c "$BACKUP_DIR/investment.slim.db" > "$BACKUP_DIR/investment.db.gz.tmp"
+  rm -f "$BACKUP_DIR/investment.slim.db"
+  SLIM_SIZE="$(wc -c < "$BACKUP_DIR/investment.db.gz.tmp")"
+  if test "$SLIM_SIZE" -lt "$SLIM_MAX"; then
+    break
+  fi
+  if [ ${#SLIM_EXCLUDE_EXPAND[@]} -eq 0 ]; then
+    echo "[backup] FATAL: exhausted safe exclusions; slim archive still ${SLIM_SIZE} bytes" >&2
+    rm -f "$BACKUP_DIR/investment.db.gz.tmp"
+    exit 1
+  fi
+  echo "[backup] Slim archive ${SLIM_SIZE} bytes exceeds limit; also excluding ${SLIM_EXCLUDE_EXPAND[0]}" >&2
+  SLIM_EXCLUDE+=("${SLIM_EXCLUDE_EXPAND[0]}")
+  SLIM_EXCLUDE_EXPAND=("${SLIM_EXCLUDE_EXPAND[@]:1}")
+  rm -f "$BACKUP_DIR/investment.db.gz.tmp"
+done
 gzip -t "$BACKUP_DIR/investment.db.gz.tmp"
 mv "$BACKUP_DIR/investment.db.gz.tmp" "$BACKUP_DIR/investment.db.gz"
-# Refuse an oversized archive before creating an undeliverable commit.
-test "$(wc -c < "$BACKUP_DIR/investment.db.gz")" -lt 104857600
+echo "[backup] Slim archive: $(( SLIM_SIZE / 1024 / 1024 )) MiB; excluded: ${SLIM_EXCLUDE[*]}"
 cp "$PROJECT_DIR/holdings.csv"       "$BACKUP_DIR/holdings.csv"
 
 if [ -f "$PROJECT_DIR/out/buffett.db" ]; then
