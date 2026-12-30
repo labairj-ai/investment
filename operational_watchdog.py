@@ -114,6 +114,7 @@ SCHEDULES = {
     'candidate_macro_refresh': dict(hours=[(4, 0)], weekdays=list(range(5)), grace=6*3600),
     'agent_pipeline': dict(hours=[(7, 0)], weekdays=[5], grace=6*3600),
     'outcome_labeler': dict(hours=[(18, 0)], weekdays=list(range(5)), grace=3600),
+    'learning_train':  dict(hours=[(18, 15)], weekdays=list(range(5)), grace=3600),
     'virtual_book_mtm': dict(hours=[(18, 30)], weekdays=list(range(5)), grace=3600),
     'backup': dict(hours=[(20, 0)], grace=3600),
 }
@@ -373,10 +374,10 @@ def collect(conn, state, baseline, now):
         except Exception:
             return result('news_maintenance','YELLOW','news_maintenance_log unavailable')
     guarded('news_maintenance',news_maintenance_check)
-    for component in ('agent_pipeline','outcome_labeler','virtual_book_mtm','backup','candidate_preparation'):
+    for component in ('agent_pipeline','outcome_labeler','learning_train','virtual_book_mtm','backup','candidate_preparation'):
         rows=[dict(r) for r in state.execute('SELECT * FROM watchdog_receipts WHERE component=?',(component,))]
         schedule=SCHEDULES.get(component,SCHEDULES['candidate_macro_refresh'])
-        timeout = 600 if component == 'backup' else (3600 if component in ('outcome_labeler','virtual_book_mtm') else 6*3600)
+        timeout = 600 if component == 'backup' else (3600 if component in ('outcome_labeler','learning_train','virtual_book_mtm') else 6*3600)
         checks.append(run_health(component,rows,now,since,schedule,timeout=timeout))
     # Pipeline receipt lists expected triggered OH and actual completed run IDs.
     for row in state.execute("SELECT * FROM watchdog_receipts WHERE component='agent_pipeline' AND status='COMPLETE' AND started_at>=?",(since,)):
