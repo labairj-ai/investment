@@ -31,11 +31,12 @@ if [ -n "${DEV_AGENT_BACKUP_SIGNING_KEY:-}" ]; then
   "$PROJECT_DIR/venv/bin/python3" "$PROJECT_DIR/scripts/backup_provenance.py" "$BACKUP_DIR/investment.db"
 fi
 # GitHub rejects individual blobs over 100 MiB. The full local snapshot above is
-# kept for provenance/local-restore; publish a slim gzip that omits the two
-# largest regenerable caches (cc_candidates ~262 MiB, cc_market_snapshots ~41 MiB).
+# kept for provenance/local-restore; publish a slim gzip that omits the largest
+# regenerable caches (cc_candidates, cc_market_snapshots, cc_outcomes, cc_labels,
+# portfolio_brief_provenance).
 "$PROJECT_DIR/venv/bin/python3" "$PROJECT_DIR/scripts/backup_slim_snapshot.py" \
   "$BACKUP_DIR/investment.db" "$BACKUP_DIR/investment.slim.db" \
-  cc_candidates cc_market_snapshots
+  cc_candidates cc_market_snapshots cc_outcomes cc_labels portfolio_brief_provenance
 gzip -n -c "$BACKUP_DIR/investment.slim.db" > "$BACKUP_DIR/investment.db.gz.tmp"
 rm -f "$BACKUP_DIR/investment.slim.db"
 gzip -t "$BACKUP_DIR/investment.db.gz.tmp"
